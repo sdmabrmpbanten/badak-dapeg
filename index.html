@@ -18614,5 +18614,113 @@ function jsonResponse(obj) {
   }
 })();
 </script>
+<!-- MODUL INTEGRASI KHUSUS KARTU PANGKAT -> BADAK KP (Ganti blok lama di atas </body> BADAK Dapeg) -->
+<script>
+(function initBadakKpCardLink() {
+  // GANTI dengan URL hasil deploy BADAK KP Anda (akhiri dengan tanda /)
+  const BADAK_KP_URL = 'https://badak-kp.pages.dev/';
+
+  function getActiveNip() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('nip')) return params.get('nip').trim();
+
+    const candidates = [
+      window.currentUser && (window.currentUser.NIP || window.currentUser.nip),
+      window.userData && (window.userData.NIP || window.userData.nip),
+      localStorage.getItem('nip'),
+      localStorage.getItem('user_nip'),
+      localStorage.getItem('loggedInNip'),
+      sessionStorage.getItem('nip')
+    ];
+    for (const c of candidates) {
+      if (c && /^\d{18}$/.test(String(c).trim())) return String(c).trim();
+    }
+
+    const match = (document.body.innerText || '').match(/\b(19|20)\d{16}\b/);
+    return match ? match[0] : '';
+  }
+
+  function findOnlyPangkatCard() {
+    // 1. Cari label terkecil yang teksnya persis "PANGKAT / GOLONGAN"
+    const els = document.querySelectorAll('div, span, p, h1, h2, h3, h4, h5, h6, label');
+    let labelEl = null;
+    for (const el of els) {
+      if (el.children.length === 0 && (el.textContent || '').trim().toUpperCase() === 'PANGKAT / GOLONGAN') {
+        labelEl = el;
+        break;
+      }
+    }
+    if (!labelEl) return null;
+
+    // 2. Naik ke parent hingga menemukan 1 kartu PANGKAT / GOLONGAN (bukan grid pembungkus)
+    let cur = labelEl.parentElement;
+    while (cur && cur !== document.body) {
+      const txt = (cur.innerText || '').toUpperCase();
+
+      // Tolak jika sudah menyentuh kontainer yang memuat kartu tetangga
+      const containsOtherCards =
+        txt.includes('KENAIKAN GAJI BERKALA') ||
+        txt.includes('PROYEKSI PENSIUN') ||
+        txt.includes('MASA KERJA') ||
+        txt.includes('SISA CUTI') ||
+        txt.includes('DOKUMEN PEGAWAI');
+
+      if (containsOtherCards) return null;
+
+      if (txt.includes('PANGKAT / GOLONGAN') && txt.includes('PROYEKSI KENAIKAN PANGKAT (KP)')) {
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
+  function bindKpCard() {
+    // Jika 1 kartu sudah terpasang, jangan sentuh elemen lain lagi
+    if (document.querySelector('[data-badak-kp-card="1"]')) return;
+
+    const card = findOnlyPangkatCard();
+    if (!card) return;
+
+    card.dataset.badakKpCard = '1';
+    card.style.cursor = 'pointer';
+    card.style.transition = 'transform 0.16s ease, box-shadow 0.16s ease';
+    card.title = 'Klik untuk membuka detail proyeksi & simulasi di BADAK KP';
+
+    // Tambahkan teks petunjuk rapi di dalam kotak hijau proyeksi
+    if (!card.querySelector('.badak-kp-hint')) {
+      const boxes = Array.from(card.querySelectorAll('div')).filter(d =>
+        (d.innerText || '').toUpperCase().includes('PROYEKSI KENAIKAN PANGKAT (KP)') &&
+        !(d.innerText || '').toUpperCase().includes('PANGKAT / GOLONGAN')
+      );
+      const greenBox = boxes[0] || card;
+      const hint = document.createElement('div');
+      hint.className = 'badak-kp-hint';
+      hint.textContent = 'Lihat detail & simulasi di BADAK KP ↗';
+      hint.style.cssText = 'margin-top:8px;font-size:11.5px;font-weight:700;color:#047857;';
+      greenBox.appendChild(hint);
+    }
+
+    card.addEventListener('mouseenter', () => {
+      card.style.transform = 'translateY(-3px)';
+      card.style.boxShadow = '0 10px 22px rgba(27, 67, 50, 0.14)';
+    });
+    card.addEventListener('mouseleave', () => {
+      card.style.transform = '';
+      card.style.boxShadow = '';
+    });
+    card.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const nip = getActiveNip();
+      const target = nip ? `${BADAK_KP_URL}?nip=${encodeURIComponent(nip)}` : BADAK_KP_URL;
+      window.open(target, '_blank', 'noopener');
+    });
+  }
+
+  window.addEventListener('load', bindKpCard);
+  const obs = new MutationObserver(bindKpCard);
+  obs.observe(document.body, { childList: true, subtree: true });
+})();
+</script>
 </body>
 </html>
