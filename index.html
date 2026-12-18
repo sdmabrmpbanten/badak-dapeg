@@ -18722,5 +18722,1192 @@ function jsonResponse(obj) {
   obs.observe(document.body, { childList: true, subtree: true });
 })();
 </script>
+<!-- =========================================================================
+     MODUL TAMBAHAN BADAK DAPEG — TAHAP 4:
+     1. FILTER LANJUTAN BUKA-TUTUP (COLLAPSIBLE ADVANCED FILTER BAR)
+     2. ANALISIS SEBARAN WILAYAH BANTEN & UNIT KERJA / BPP (KHUSUS PPL & BRMP)
+     3. CETAK RINGKASAN EKSEKUTIF (1–2 HALAMAN PAPARAN SIAP PRINT / SAVE PDF)
+     Tempelkan seluruh blok ini tepat di atas tag penutup </body> pada Google Sites
+     (Aman dipasang bersamaan dengan Modul Tahap 1, Tahap 2, Tahap 3 & lainnya)
+     ========================================================================= -->
+<style id="badakTahap4Style">
+  /* Animasi halus untuk Filter Lanjutan Buka-Tutup */
+  .badak-v4-filter-panel {
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+
+  /* Styling khusus Cetak Ringkasan Eksekutif (Save as PDF / Print) */
+  @media print {
+    body.print-exec * {
+      visibility: hidden !important;
+    }
+    body.print-exec #badakExecModal,
+    body.print-exec #badakExecPrintArea,
+    body.print-exec #badakExecPrintArea * {
+      visibility: visible !important;
+    }
+    body.print-exec #badakExecModal {
+      position: absolute !important;
+      inset: 0 !important;
+      background: #ffffff !important;
+      padding: 0 !important;
+      overflow: visible !important;
+      display: block !important;
+    }
+    body.print-exec #badakExecModalCard {
+      box-shadow: none !important;
+      border: none !important;
+      max-width: 100% !important;
+      max-height: none !important;
+      border-radius: 0 !important;
+      overflow: visible !important;
+    }
+    body.print-exec #badakExecPrintArea {
+      position: static !important;
+      width: 100% !important;
+      max-height: none !important;
+      overflow: visible !important;
+      background: #ffffff !important;
+      padding: 0 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    body.print-exec .exec-no-print {
+      display: none !important;
+    }
+    body.print-exec .exec-avoid-break {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+  }
+</style>
+
+<script>
+(function initBadakTahap4Addon() {
+  'use strict';
+
+  const v4State = {
+    filterExpanded: false,
+    regionScope: 'active', // 'active' (mengikuti filter aktif) | 'ppl' (khusus seluruh PPL)
+    wilayahChart: null,
+    lastRegionReport: null
+  };
+
+  // Kamus pemetaan wilayah 8 Kabupaten/Kota di Provinsi Banten (berdasarkan Unit Kerja / BPP / Alamat)
+  const BANTEN_REGIONS = [
+    {
+      name: 'Kab. Serang',
+      color: '#047857',
+      patterns: [
+        /\bkab\.?\s*serang\b/i, /\bkabupaten\s+serang\b/i, /\bciruas\b/i, /\bkramatwatu\b/i,
+        /\bcikande\b/i, /\bkragilan\b/i, /\bpetir\b/i, /\bbaros\b/i, /\bciomas\b/i,
+        /\bpadarincang\b/i, /\banyer\b/i, /\banyar\b/i, /\bcinangka\b/i, /\bbojonegara\b/i,
+        /\bpuloampel\b/i, /\bpontang\b/i, /\btirtayasa\b/i, /\btanara\b/i, /\bcarenang\b/i,
+        /\bbinuang\b/i, /\blebak\s*wangi\b/i, /\bkibin\b/i, /\bjawilan\b/i, /\bkopo\b/i,
+        /\bpamarayan\b/i, /\bcikeusal\b/i, /\btunjung\s*teja\b/i, /\bgunungsari\b/i,
+        /\bwaringinkurung\b/i, /\bmancak\b/i
+      ]
+    },
+    {
+      name: 'Kota Serang',
+      color: '#0d9488',
+      patterns: [
+        /\bkota\s+serang\b/i, /\bwalantaka\b/i, /\bcipocok\b/i, /\bcurug\b.*\bserang\b/i,
+        /\bkasemen\b/i, /\btaktakan\b/i, /\bbrmp\s+banten\b/i, /\bbptp\s+banten\b/i
+      ]
+    },
+    {
+      name: 'Kab. Pandeglang',
+      color: '#0284c7',
+      patterns: [
+        /\bpandeglang\b/i, /\blabuan\b/i, /\bcarita\b/i, /\bpanimbang\b/i, /\bmenes\b/i,
+        /\bsaketi\b/i, /\bmandalawangi\b/i, /\bcadasari\b/i, /\bkarangtanjung\b/i,
+        /\bmajasari\b/i, /\bcimanuk\b/i, /\bcibaliung\b/i, /\bsumur\b/i, /\bcimanggu\b/i,
+        /\bcikeusik\b/i, /\bmunjul\b/i, /\bpicung\b/i, /\bbojong\b.*\bpandeglang\b/i,
+        /\bangsana\b/i, /\bsindangresmi\b/i, /\bpatia\b/i, /\bsukaresmi\b/i,
+        /\bpagelaran\b/i, /\bcipeucang\b/i, /\bjiput\b/i, /\bcikedal\b/i, /\bcisata\b/i,
+        /\bmekarjaya\b/i, /\bkaduhejo\b/i, /\bkoroncong\b/i
+      ]
+    },
+    {
+      name: 'Kab. Lebak',
+      color: '#d97706',
+      patterns: [
+        /\blebak\b/i, /\brangkasbitung\b/i, /\bmaja\b/i, /\bcibadak\b.*\blebak\b/i,
+        /\bwarunggunung\b/i, /\bkalanganyar\b/i, /\bcikulur\b/i, /\bcileles\b/i,
+        /\bgunung\s*kencana\b/i, /\bbanjarsari\b/i, /\bmalingping\b/i, /\bwanasalam\b/i,
+        /\bbayah\b/i, /\bcilograng\b/i, /\bpanggarangan\b/i, /\bcibeber\b.*\blebak\b/i,
+        /\bcipanas\b/i, /\bsajira\b/i, /\bcimarga\b/i, /\bleuwidamar\b/i,
+        /\bbojongmanik\b/i, /\bcirinten\b/i, /\bcigemblong\b/i, /\bcijaku\b/i,
+        /\bcurugbitung\b/i, /\bmuncang\b/i
+      ]
+    },
+    {
+      name: 'Kab. Tangerang',
+      color: '#7c3aed',
+      patterns: [
+        /\bkab\.?\s*tangerang\b/i, /\bkabupaten\s+tangerang\b/i, /\btigaraksa\b/i,
+        /\bcikupa\b/i, /\bbalaraja\b/i, /\bkelapa\s*dua\b/i, /\blegok\b/i, /\bcisauk\b/i,
+        /\bpagedangan\b/i, /\bpasar\s*kemis\b/i, /\brajeg\b/i, /\bsepatan\b/i,
+        /\bkosambi\b/i, /\bteluknaga\b/i, /\bpakuhaji\b/i, /\bmauk\b/i, /\bkronjo\b/i,
+        /\bkresek\b/i, /\bgunung\s*kaler\b/i, /\bkemiri\b/i, /\bsukadiri\b/i,
+        /\bsindang\s*jaya\b/i, /\bsolear\b/i, /\bcisoka\b/i, /\bjayanti\b/i,
+        /\bjambe\b/i, /\bpanongan\b/i, /\bmekar\s*baru\b/i
+      ]
+    },
+    {
+      name: 'Kota Tangerang',
+      color: '#4f46e5',
+      patterns: [
+        /\bkota\s+tangerang\b/i, /\bcipondoh\b/i, /\bciledug\b/i, /\bkarawaci\b/i,
+        /\bperiuk\b/i, /\bjatiuwung\b/i, /\bcibodas\b/i, /\bbatuceper\b/i,
+        /\bbenda\b/i, /\bneglasari\b/i, /\bpinang\b/i, /\bkarang\s*tengah\b/i, /\blarangan\b/i
+      ]
+    },
+    {
+      name: 'Kota Tangerang Selatan',
+      color: '#ec4899',
+      patterns: [
+        /\btangerang\s+selatan\b/i, /\btangsel\b/i, /\bserpong\b/i,
+        /\bpamulang\b/i, /\bciputat\b/i, /\bpondok\s*aren\b/i, /\bsetu\b/i
+      ]
+    },
+    {
+      name: 'Kota Cilegon',
+      color: '#e11d48',
+      patterns: [
+        /\bcilegon\b/i, /\bmerak\b/i, /\bpulomerak\b/i, /\bciwandan\b/i,
+        /\bcitangkil\b/i, /\bjombang\b.*\bcilegon\b/i, /\bpurwakarta\b.*\bcilegon\b/i, /\bgrogol\b/i
+      ]
+    }
+  ];
+
+  function esc(val) {
+    if (typeof window.escapeHtml === 'function') return window.escapeHtml(val);
+    return String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function notify(msg, type = 'info') {
+    if (typeof window.showToast === 'function') window.showToast(msg, type);
+  }
+
+  // =========================================================================
+  // FITUR 1: FILTER LANJUTAN BUKA-TUTUP (COLLAPSIBLE FILTER BAR)
+  // =========================================================================
+  const ADVANCED_FILTER_IDS = [
+    'filterStatus',
+    'filterGolongan',
+    'filterPendidikan',
+    'filterGender',
+    'filterGrade',
+    'filterPensiun'
+  ];
+
+  function countActiveAdvancedFilters() {
+    let count = 0;
+    ADVANCED_FILTER_IDS.forEach(id => {
+      const el = document.getElementById(id);
+      if (el && el.value) count++;
+    });
+    return count;
+  }
+
+  function setupCollapsibleFilterBar() {
+    const searchInput = document.getElementById('searchInput');
+    if (!searchInput) return;
+
+    const filterSection = searchInput.closest('section');
+    if (!filterSection) return;
+
+    const dropdownGrid = filterSection.querySelector('div.grid');
+    const filterCountPill = document.getElementById('filterCountPill');
+    if (!dropdownGrid || !filterCountPill) return;
+
+    // Tandai panel dropdown agar bisa dibuka/tutup dengan mulus
+    dropdownGrid.id = 'badakAdvancedFilterGrid';
+    dropdownGrid.classList.add('badak-v4-filter-panel');
+
+    // Sisipkan tombol "Filter Lanjutan" tepat sebelum #filterCountPill jika belum ada
+    let toggleBtn = document.getElementById('badakAdvancedFilterBtn');
+    if (!toggleBtn) {
+      toggleBtn = document.createElement('button');
+      toggleBtn.id = 'badakAdvancedFilterBtn';
+      toggleBtn.type = 'button';
+      toggleBtn.className =
+        'px-3 py-2 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/60 ' +
+        'text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer';
+      filterCountPill.parentNode.insertBefore(toggleBtn, filterCountPill);
+
+      toggleBtn.addEventListener('click', () => {
+        v4State.filterExpanded = !v4State.filterExpanded;
+        syncCollapsibleFilterUI();
+      });
+    }
+
+    syncCollapsibleFilterUI();
+  }
+
+  function syncCollapsibleFilterUI() {
+    const dropdownGrid = document.getElementById('badakAdvancedFilterGrid');
+    const toggleBtn = document.getElementById('badakAdvancedFilterBtn');
+    if (!dropdownGrid || !toggleBtn) return;
+
+    const activeCount = countActiveAdvancedFilters();
+    const isExpanded = v4State.filterExpanded;
+
+    dropdownGrid.classList.toggle('hidden', !isExpanded);
+
+    if (isExpanded || activeCount > 0) {
+      toggleBtn.className =
+        'px-3 py-2 rounded-xl border border-emerald-300 bg-emerald-50/80 hover:bg-emerald-100/80 ' +
+        'text-emerald-900 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer';
+    } else {
+      toggleBtn.className =
+        'px-3 py-2 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/60 ' +
+        'text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer';
+    }
+
+    toggleBtn.innerHTML = `
+      <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-emerald-700"></i>
+      <span>Filter Lanjutan</span>
+      ${activeCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-700 text-white">${activeCount}</span>` : ''}
+      <i data-lucide="${isExpanded ? 'chevron-up' : 'chevron-down'}" class="w-3.5 h-3.5 text-slate-500"></i>
+    `;
+
+    if (typeof window.safeCreateIcons === 'function') window.safeCreateIcons();
+  }
+
+  // =========================================================================
+  // FITUR 2: ANALISIS SEBARAN WILAYAH BANTEN & UNIT KERJA / BPP (KHUSUS PPL)
+  // =========================================================================
+  function detectEmployeeRegion(emp) {
+    const unit = String(emp.unitKerja || '').trim();
+    const addr = String(emp.alamat || '').trim();
+    const combined = `${unit} | ${addr}`;
+
+    if (!unit && !addr) return 'Belum Diisi';
+
+    // 1. Cek prioritas kecocokan unit kerja terlebih dahulu, lalu alamat
+    for (let i = 0; i < BANTEN_REGIONS.length; i++) {
+      const reg = BANTEN_REGIONS[i];
+      if (reg.patterns.some(rx => rx.test(unit))) return reg.name;
+    }
+    for (let i = 0; i < BANTEN_REGIONS.length; i++) {
+      const reg = BANTEN_REGIONS[i];
+      if (reg.patterns.some(rx => rx.test(addr))) return reg.name;
+    }
+
+    // 2. Fallback umum kata "Serang" atau "Tangerang" tanpa prefix Kab/Kota
+    if (/\bserang\b/i.test(combined)) return 'Kab. / Kota Serang';
+    if (/\btangerang\b/i.test(combined)) return 'Kab. / Kota Tangerang';
+
+    return 'Luar Banten / Lainnya';
+  }
+
+  function extractUnitOrBppLabel(emp) {
+    const unit = String(emp.unitKerja || '').trim();
+    if (unit && unit !== '-') {
+      return unit.replace(/\s+/g, ' ');
+    }
+    // Jika Unit Kerja kosong, coba ambil nama Kecamatan dari Alamat
+    const addr = String(emp.alamat || '').trim();
+    const kecMatch = addr.match(/\bkec(?:amatan)?\.?\s+([A-Za-z\s]{3,25}?)(?:,|\s+kab|\s+kota|\s+prov|\s+\d|$)/i);
+    if (kecMatch && kecMatch[1]) {
+      return 'Kec. ' + kecMatch[1].trim().toUpperCase();
+    }
+    return 'Unit Kerja Belum Diisi';
+  }
+
+  function computeRegionalDistribution(employees) {
+    const list = Array.isArray(employees) ? employees : [];
+    const total = list.length;
+
+    const regionCounts = {};
+    const unitCounts = {};
+
+    list.forEach(emp => {
+      const reg = detectEmployeeRegion(emp);
+      regionCounts[reg] = (regionCounts[reg] || 0) + 1;
+
+      const unit = extractUnitOrBppLabel(emp);
+      unitCounts[unit] = (unitCounts[unit] || 0) + 1;
+    });
+
+    const regionRanking = Object.entries(regionCounts)
+      .map(([name, count]) => {
+        const meta = BANTEN_REGIONS.find(r => r.name === name);
+        return {
+          name,
+          count,
+          pct: total ? Math.round((count / total) * 100) : 0,
+          color: meta ? meta.color : '#64748b'
+        };
+      })
+      .sort((a, b) => b.count - a.count);
+
+    const topUnits = Object.entries(unitCounts)
+      .map(([name, count]) => ({
+        name,
+        count,
+        pct: total ? ((count / total) * 100).toFixed(1) : '0.0'
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+
+    return {
+      total,
+      regionRanking,
+      topUnits
+    };
+  }
+
+  function ensureRegionalWidgetContainer() {
+    let box = document.getElementById('badakRegionalWidget');
+    if (box) return box;
+
+    const analyticsPanel = document.getElementById('tabPanel-analytics');
+    if (!analyticsPanel) return null;
+
+    box = document.createElement('section');
+    box.id = 'badakRegionalWidget';
+    box.setAttribute('aria-label', 'Analisis Sebaran Wilayah dan Unit Kerja');
+    box.className = 'bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-4';
+
+    // Letakkan tepat sebelum widget "Daftar Pegawai Mendekati Pensiun (Top 5)" agar alur grafik rapi
+    const topRetiringEl = document.getElementById('topRetiringList');
+    const topRetiringCard = topRetiringEl ? topRetiringEl.closest('div.bg-white') : null;
+    if (topRetiringCard && topRetiringCard.parentNode === analyticsPanel) {
+      analyticsPanel.insertBefore(box, topRetiringCard);
+    } else {
+      analyticsPanel.appendChild(box);
+    }
+
+    return box;
+  }
+
+  function filterDirectoryByKeyword(keyword, switchSourceToAll = false) {
+    const searchInput = document.getElementById('searchInput');
+    if (!searchInput) return;
+
+    if (switchSourceToAll && typeof window.setSourceFilter === 'function') {
+      const currentSrc = (typeof state !== 'undefined' && state) ? state.activeSourceFilter : '';
+      if (currentSrc !== '' && currentSrc !== 'PPL') {
+        window.setSourceFilter('');
+      }
+    }
+
+    // Bersihkan awalan "Kab. " atau "Kota " jika terlalu spesifik agar pencarian fleksibel
+    const cleanQuery = String(keyword || '')
+      .replace(/^(Kab\.|Kota|Kab\. \/ Kota)\s+/i, '')
+      .replace(/^Kec\.\s+/i, '')
+      .trim();
+
+    searchInput.value = cleanQuery;
+    if (typeof window.applyFiltersAndRender === 'function') {
+      window.applyFiltersAndRender();
+    }
+    if (typeof window.switchTab === 'function') {
+      window.switchTab('directory');
+    }
+    notify(`Menampilkan pegawai wilayah/unit: "${cleanQuery}"`, 'success');
+  }
+
+  function renderRegionalWidget() {
+    const box = ensureRegionalWidgetContainer();
+    if (!box) return;
+
+    const allEmps = (typeof state !== 'undefined' && state && Array.isArray(state.allEmployees))
+      ? state.allEmployees
+      : [];
+    const filteredEmps = (typeof state !== 'undefined' && state && Array.isArray(state.filteredEmployees))
+      ? state.filteredEmployees
+      : [];
+
+    const pplOnlyList = allEmps.filter(e => e._isPpl);
+    const hasPplData = pplOnlyList.length > 0;
+
+    // Jika user memilih scope 'ppl', gunakan seluruh data PPL; jika 'active', gunakan filteredEmployees
+    const targetList = (v4State.regionScope === 'ppl' && hasPplData) ? pplOnlyList : filteredEmps;
+    const report = computeRegionalDistribution(targetList);
+    v4State.lastRegionReport = report;
+
+    const scopeLabel = (v4State.regionScope === 'ppl' && hasPplData)
+      ? `Seluruh Data PPL (${pplOnlyList.length} Pegawai)`
+      : `Filter Aktif (${filteredEmps.length} Pegawai)`;
+
+    const topUnitsHtml = report.topUnits.length
+      ? report.topUnits.map((u, idx) => {
+          const maxCount = report.topUnits[0].count || 1;
+          const barPct = Math.max(8, Math.round((u.count / maxCount) * 100));
+          const isUnfilled = u.name === 'Unit Kerja Belum Diisi';
+          return `
+            <div class="p-2.5 rounded-xl border border-slate-100 bg-slate-50/60 hover:bg-white hover:border-emerald-300 transition space-y-1.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="text-xs font-bold text-slate-800 truncate" title="${esc(u.name)}">
+                    <span class="text-slate-400 mr-1">${idx + 1}.</span>${esc(u.name)}
+                  </p>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-50 text-emerald-800">
+                    ${u.count} (${u.pct}%)
+                  </span>
+                  ${!isUnfilled ? `
+                    <button
+                      type="button"
+                      data-region-search="${esc(u.name)}"
+                      class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-200/70 hover:bg-emerald-700 text-slate-700 hover:text-white transition cursor-pointer"
+                      title="Lihat daftar pegawai di unit ini"
+                    >
+                      Lihat
+                    </button>
+                  ` : ''}
+                </div>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
+                <div class="h-full bg-emerald-600 rounded-full" style="width:${barPct}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('')
+      : '<p class="text-xs text-slate-400 py-6 text-center">Belum ada data unit kerja / wilayah.</p>';
+
+    box.innerHTML = `
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+        <div class="flex items-start sm:items-center gap-3">
+          <span class="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 border border-teal-100 flex items-center justify-center shrink-0">
+            <i data-lucide="map-pin" class="w-5 h-5"></i>
+          </span>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="font-display font-bold text-slate-900 text-sm sm:text-base">Analisis Sebaran Wilayah Banten &amp; Unit Kerja / BPP</h3>
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-teal-800 border border-teal-200/80">
+                ${esc(scopeLabel)}
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">Pemetaan otomatis Kabupaten/Kota Provinsi Banten &amp; BPP berdasarkan Unit Kerja dan Alamat</p>
+          </div>
+        </div>
+
+        ${hasPplData ? `
+          <div class="inline-flex rounded-xl bg-slate-100 p-1 self-start md:self-auto shrink-0">
+            <button
+              type="button"
+              data-region-scope="active"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                v4State.regionScope === 'active'
+                  ? 'bg-white text-emerald-800 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }"
+            >
+              Filter Aktif (${filteredEmps.length})
+            </button>
+            <button
+              type="button"
+              data-region-scope="ppl"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                v4State.regionScope === 'ppl'
+                  ? 'bg-violet-700 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }"
+            >
+              Khusus PPL (${pplOnlyList.length})
+            </button>
+          </div>
+        ` : ''}
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Kiri: Grafik Sebaran Kabupaten/Kota Banten -->
+        <div class="lg:col-span-7 space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-display font-bold text-slate-700">Sebaran per Kabupaten / Kota (Provinsi Banten)</span>
+            <span class="text-[11px] text-slate-400">Klik batang grafik untuk menyaring pegawai</span>
+          </div>
+          <div class="relative h-72 w-full">
+            <canvas id="chartWilayahBanten"></canvas>
+          </div>
+        </div>
+
+        <!-- Kanan: Top 8 Unit Kerja / BPP / Kecamatan -->
+        <div class="lg:col-span-5 space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-display font-bold text-slate-700">Top 8 Unit Kerja / BPP / Kecamatan</span>
+            <span class="text-[11px] text-slate-400">Terbanyak</span>
+          </div>
+          <div class="space-y-2 max-h-72 overflow-y-auto custom-scroll pr-1">
+            ${topUnitsHtml}
+          </div>
+        </div>
+      </div>
+    `;
+
+    // Pasang event listener switch scope (Filter Aktif vs Khusus PPL)
+    box.querySelectorAll('[data-region-scope]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        v4State.regionScope = btn.getAttribute('data-region-scope') || 'active';
+        renderRegionalWidget();
+      });
+    });
+
+    // Pasang event listener tombol "Lihat" per unit kerja
+    box.querySelectorAll('[data-region-search]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const kw = btn.getAttribute('data-region-search') || '';
+        filterDirectoryByKeyword(kw, v4State.regionScope === 'ppl');
+      });
+    });
+
+    // Render Chart.js Horizontal Bar untuk Sebaran Kabupaten/Kota
+    const canvas = document.getElementById('chartWilayahBanten');
+    if (canvas && typeof Chart !== 'undefined') {
+      if (v4State.wilayahChart) {
+        v4State.wilayahChart.destroy();
+      }
+      const labels = report.regionRanking.length ? report.regionRanking.map(r => r.name) : ['Belum ada data'];
+      const values = report.regionRanking.length ? report.regionRanking.map(r => r.count) : [0];
+      const colors = report.regionRanking.length ? report.regionRanking.map(r => r.color) : ['#cbd5e1'];
+
+      v4State.wilayahChart = new Chart(canvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Jumlah Pegawai',
+            data: values,
+            backgroundColor: colors,
+            borderRadius: 6
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          onClick: (_, elements) => {
+            if (!elements || !elements.length) return;
+            const idx = elements[0].index;
+            const picked = report.regionRanking[idx];
+            if (picked && picked.name !== 'Belum Diisi' && picked.name !== 'Luar Banten / Lainnya') {
+              filterDirectoryByKeyword(picked.name, v4State.regionScope === 'ppl');
+            }
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const val = ctx.parsed.x || 0;
+                  const pct = report.total ? ((val / report.total) * 100).toFixed(1) : '0.0';
+                  return ` ${val} pegawai (${pct}%)`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: { beginAtZero: true, ticks: { precision: 0, font: { size: 11 } }, grid: { color: '#f1f5f9' } },
+            y: { ticks: { font: { size: 11, weight: '600' } }, grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    if (typeof window.safeCreateIcons === 'function') window.safeCreateIcons();
+  }
+
+  // =========================================================================
+  // FITUR 3: CETAK RINGKASAN EKSEKUTIF (1–2 HALAMAN PAPARAN SIAP PRINT / PDF)
+  // =========================================================================
+  function injectExecutivePrintButton() {
+    const exportBtn = document.getElementById('btnExportCsv');
+    if (!exportBtn) return;
+
+    const existingBtn = document.getElementById('btnPrintExecutive');
+    if (existingBtn && existingBtn.getAttribute('data-v4-ver') === '4.3') return;
+    if (existingBtn) existingBtn.remove();
+
+    const btn = document.createElement('button');
+    btn.id = 'btnPrintExecutive';
+    btn.setAttribute('data-v4-ver', '4.3');
+    btn.type = 'button';
+    btn.className = 'glass-pill hover:bg-white/25 transition px-3 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer';
+    btn.title = 'Buat & cetak laporan ringkasan eksekutif 1–2 halaman (Save as PDF)';
+    btn.innerHTML = `
+      <i data-lucide="printer" class="w-3.5 h-3.5 text-amber-200"></i>
+      <span class="hidden md:inline">Ringkasan Eksekutif</span>
+      <span class="md:hidden">Cetak</span>
+    `;
+    btn.addEventListener('click', openExecutiveSummaryModal);
+
+    exportBtn.insertAdjacentElement('afterend', btn);
+    syncExecutiveButtonVisibility();
+  }
+
+  function syncExecutiveButtonVisibility() {
+    const btn = document.getElementById('btnPrintExecutive');
+    if (!btn) return;
+    const isAdmin = typeof state !== 'undefined' && state && state.session && state.session.role === 'admin';
+    btn.classList.toggle('hidden', !isAdmin);
+  }
+
+  function truncateSvgLabel(str, maxLen) {
+    const s = String(str || '').trim();
+    if (s.length <= maxLen) return s;
+    return s.slice(0, Math.max(1, maxLen - 1)).trim() + '…';
+  }
+
+  // Grafik Vektor SVG 1: Doughnut Status Kepegawaian (100% sinkron, tajam di PDF)
+  function buildExecDoughnutSvg(entries, total) {
+    const W = 420;
+    const H = 186;
+    const cx = 88;
+    const cy = 93;
+    const r = 56;
+    const strokeW = 22;
+    const C = 2 * Math.PI * r;
+
+    if (!entries.length || total <= 0) {
+      return `
+        <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto block" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Distribusi Status Kepegawaian">
+          <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#e2e8f0" stroke-width="${strokeW}" />
+          <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" font-weight="800" fill="#64748b">0</text>
+          <text x="176" y="${cy + 4}" font-family="Inter, sans-serif" font-size="12" fill="#94a3b8">Belum ada data pegawai</text>
+        </svg>
+      `;
+    }
+
+    let offset = 0;
+    const arcsHtml = entries.map((item) => {
+      const frac = item.value / total;
+      const dash = frac * C;
+      const slice = frac >= 0.9999
+        ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${item.color}" stroke-width="${strokeW}" />`
+        : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${item.color}" stroke-width="${strokeW}" stroke-dasharray="${dash.toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})" />`;
+      offset += dash;
+      return slice;
+    }).join('');
+
+    const shownLegend = entries.slice(0, 6);
+    const rowStep = 26;
+    const startY = Math.max(24, Math.round((H - shownLegend.length * rowStep) / 2) + 14);
+    const legendHtml = shownLegend.map((item, idx) => {
+      const y = startY + idx * rowStep;
+      const pct = Math.round((item.value / total) * 100);
+      return `
+        <g>
+          <rect x="174" y="${y - 9}" width="10" height="10" rx="3" fill="${item.color}" />
+          <text x="190" y="${y}" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="#1e293b">${esc(truncateSvgLabel(item.label, 20))}</text>
+          <text x="${W - 8}" y="${y}" text-anchor="end" font-family="Inter, sans-serif" font-size="11.5" font-weight="800" fill="#0f172a">${item.value} (${pct}%)</text>
+        </g>
+      `;
+    }).join('');
+
+    return `
+      <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto block" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Distribusi Status Kepegawaian">
+        <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#f1f5f9" stroke-width="${strokeW}" />
+        ${arcsHtml}
+        <text x="${cx}" y="${cy + 2}" text-anchor="middle" font-family="Plus Jakarta Sans, Inter, sans-serif" font-size="22" font-weight="800" fill="#0f172a">${total}</text>
+        <text x="${cx}" y="${cy + 17}" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" fill="#64748b">PEGAWAI</text>
+        ${legendHtml}
+      </svg>
+    `;
+  }
+
+  // Grafik Vektor SVG 2 & 4: Horizontal Bar (Golongan & Sebaran Wilayah Banten)
+  function buildExecHorizontalBarSvg(entries, total, defaultColor, ariaLabel) {
+    const W = 420;
+    if (!entries.length) {
+      return `
+        <svg viewBox="0 0 ${W} 140" class="w-full h-auto block" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(ariaLabel)}">
+          <text x="${W / 2}" y="74" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#94a3b8">Belum ada data untuk ditampilkan</text>
+        </svg>
+      `;
+    }
+
+    const rowH = 22;
+    const padY = 8;
+    const H = Math.max(150, padY * 2 + entries.length * rowH);
+    const labelX = 128;
+    const barX = 136;
+    const maxBarW = 202;
+    const maxVal = Math.max(1, ...entries.map(e => e.value));
+
+    const rowsHtml = entries.map((item, idx) => {
+      const y = padY + idx * rowH;
+      const barW = item.value > 0 ? Math.max(5, Math.round((item.value / maxVal) * maxBarW)) : 0;
+      const pct = total ? Math.round((item.value / total) * 100) : 0;
+      const fill = item.color || defaultColor;
+      return `
+        <g>
+          <text x="${labelX}" y="${y + 14.5}" text-anchor="end" font-family="Inter, sans-serif" font-size="10.8" font-weight="600" fill="#334155">${esc(truncateSvgLabel(item.label, 19))}</text>
+          <rect x="${barX}" y="${y + 4}" width="${maxBarW}" height="13" rx="4" fill="#f1f5f9" />
+          ${barW > 0 ? `<rect x="${barX}" y="${y + 4}" width="${barW}" height="13" rx="4" fill="${fill}" />` : ''}
+          <text x="${barX + maxBarW + 8}" y="${y + 14.5}" font-family="Inter, sans-serif" font-size="10.8" font-weight="800" fill="#0f172a">${item.value} <tspan font-weight="600" fill="#64748b">(${pct}%)</tspan></text>
+        </g>
+      `;
+    }).join('');
+
+    return `
+      <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto block" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(ariaLabel)}">
+        ${rowsHtml}
+      </svg>
+    `;
+  }
+
+  // Grafik Vektor SVG 3: Vertical Bar (Sebaran Pendidikan Akhir)
+  function buildExecVerticalBarSvg(entries, total, defaultColor, ariaLabel) {
+    const W = 420;
+    const H = 192;
+    if (!entries.length) {
+      return `
+        <svg viewBox="0 0 ${W} 140" class="w-full h-auto block" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(ariaLabel)}">
+          <text x="${W / 2}" y="74" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#94a3b8">Belum ada data untuk ditampilkan</text>
+        </svg>
+      `;
+    }
+
+    const padLeft = 14;
+    const padRight = 14;
+    const padTop = 26;
+    const padBottom = 38;
+    const plotW = W - padLeft - padRight;
+    const plotH = H - padTop - padBottom;
+    const maxVal = Math.max(1, ...entries.map(e => e.value));
+    const slotW = plotW / entries.length;
+    const barW = Math.min(34, Math.max(12, Math.floor(slotW * 0.56)));
+    const labelFontSize = entries.length > 8 ? 9.5 : 10.8;
+
+    const gridHtml = [0, 0.5, 1].map((ratio) => {
+      const gy = (padTop + plotH * (1 - ratio)).toFixed(1);
+      return `<line x1="${padLeft}" y1="${gy}" x2="${W - padRight}" y2="${gy}" stroke="${ratio === 0 ? '#cbd5e1' : '#f1f5f9'}" stroke-width="1" />`;
+    }).join('');
+
+    const barsHtml = entries.map((item, idx) => {
+      const cx = padLeft + idx * slotW + slotW / 2;
+      const barH = item.value > 0 ? Math.max(5, Math.round((item.value / maxVal) * plotH)) : 0;
+      const y = padTop + plotH - barH;
+      const pct = total ? Math.round((item.value / total) * 100) : 0;
+      return `
+        <g>
+          ${barH > 0 ? `<rect x="${(cx - barW / 2).toFixed(1)}" y="${y}" width="${barW}" height="${barH}" rx="4" fill="${item.color || defaultColor}" />` : ''}
+          <text x="${cx.toFixed(1)}" y="${Math.max(14, y - 5)}" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="800" fill="#0f172a">${item.value}</text>
+          <text x="${cx.toFixed(1)}" y="${padTop + plotH + 15}" text-anchor="middle" font-family="Inter, sans-serif" font-size="${labelFontSize}" font-weight="700" fill="#334155">${esc(truncateSvgLabel(item.label, 8))}</text>
+          ${entries.length <= 9 ? `<text x="${cx.toFixed(1)}" y="${padTop + plotH + 28}" text-anchor="middle" font-family="Inter, sans-serif" font-size="9" font-weight="600" fill="#64748b">${pct}%</text>` : ''}
+        </g>
+      `;
+    }).join('');
+
+    return `
+      <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto block" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(ariaLabel)}">
+        ${gridHtml}
+        ${barsHtml}
+      </svg>
+    `;
+  }
+
+  function buildExecutiveChartsSvg(list, regReport) {
+    const total = list.length;
+
+    // 1. Distribusi Status Kepegawaian
+    const statusPalette = ['#047857', '#d97706', '#0284c7', '#7c3aed', '#64748b'];
+    const statusMap = {};
+    list.forEach(e => {
+      const k = e.statusKepegawaian || 'Tidak Diisi';
+      statusMap[k] = (statusMap[k] || 0) + 1;
+    });
+    const statusEntries = Object.entries(statusMap)
+      .sort((a, b) => b[1] - a[1])
+      .map(([label, value], i) => ({ label, value, color: statusPalette[i % statusPalette.length] }));
+    const svgStatus = buildExecDoughnutSvg(statusEntries, total);
+
+    // 2. Sebaran Golongan Pegawai
+    const fallbackGolRank = [
+      'IV/e', 'IV/d', 'IV/c', 'IV/b', 'IV/a',
+      'III/d', 'III/c', 'III/b', 'III/a',
+      'II/d', 'II/c', 'II/b', 'II/a',
+      'I/d', 'I/c', 'I/b', 'I/a',
+      'XVII', 'XVI', 'XV', 'XIV', 'XIII', 'XII', 'XI', 'X', 'IX', 'VIII', 'VII', 'VI', 'V', 'IV', 'III', 'II', 'I'
+    ];
+    const getGolRank = (g) => {
+      if (typeof window.getGolonganRankIndex === 'function') return window.getGolonganRankIndex(g);
+      const idx = fallbackGolRank.findIndex(x => x.toLowerCase() === String(g || '').trim().toLowerCase());
+      return idx === -1 ? 500 : idx;
+    };
+    const golMap = {};
+    list.forEach(e => {
+      const k = e.golongan && e.golongan !== '-' ? e.golongan : 'Belum / Non-Gol';
+      golMap[k] = (golMap[k] || 0) + 1;
+    });
+    const golEntries = Object.keys(golMap)
+      .sort((a, b) => getGolRank(a) - getGolRank(b))
+      .map(k => ({ label: k, value: golMap[k], color: '#f59e0b' }));
+    const svgGolongan = buildExecHorizontalBarSvg(golEntries, total, '#f59e0b', 'Sebaran Golongan Pegawai');
+
+    // 3. Sebaran Pendidikan Akhir
+    const eduOrder = ['S3', 'S2', 'PROFESI', 'S1', 'D4', 'D3', 'D2', 'D1', 'SLTA', 'SMA', 'SMK', 'SLTP', 'SD'];
+    const eduMap = {};
+    list.forEach(e => {
+      const k = e.pendidikanAkhir || 'Tidak Diisi';
+      eduMap[k] = (eduMap[k] || 0) + 1;
+    });
+    const eduEntries = Object.keys(eduMap)
+      .sort((a, b) => {
+        const ia = eduOrder.indexOf(a.toUpperCase());
+        const ib = eduOrder.indexOf(b.toUpperCase());
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      })
+      .map(k => ({ label: k, value: eduMap[k], color: '#0284c7' }));
+    const svgPendidikan = buildExecVerticalBarSvg(eduEntries, total, '#0284c7', 'Sebaran Pendidikan Akhir');
+
+    // 4. Sebaran Wilayah Provinsi Banten
+    const regions = regReport && Array.isArray(regReport.regionRanking) ? regReport.regionRanking : [];
+    const regionEntries = regions.map(r => ({ label: r.name, value: r.count, color: r.color || '#0d9488' }));
+    const svgWilayah = buildExecHorizontalBarSvg(regionEntries, total, '#0d9488', 'Sebaran Wilayah Provinsi Banten');
+
+    return { svgStatus, svgGolongan, svgPendidikan, svgWilayah };
+  }
+
+  function ensureExecutiveModal() {
+    let modal = document.getElementById('badakExecModal');
+    if (modal) return modal;
+
+    modal = document.createElement('div');
+    modal.id = 'badakExecModal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.className = 'hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto';
+
+    modal.innerHTML = `
+      <div id="badakExecModalCard" class="bg-white rounded-3xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden my-auto border border-slate-200">
+        <!-- Modal Header (Non-print) -->
+        <div class="exec-no-print px-5 sm:px-6 py-4 bg-emerald-900 text-white flex items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-2.5">
+            <i data-lucide="file-text" class="w-5 h-5 text-amber-300"></i>
+            <div>
+              <h2 class="font-display font-bold text-sm sm:text-base">Pratinjau Laporan Ringkasan Eksekutif</h2>
+              <p class="text-[11px] text-emerald-200">Siap cetak atau simpan sebagai PDF (1–2 halaman paparan pimpinan)</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              id="badakExecPrintNowBtn"
+              class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+            >
+              <i data-lucide="printer" class="w-4 h-4"></i>
+              <span>Cetak / Simpan PDF</span>
+            </button>
+            <button
+              type="button"
+              id="badakExecCloseBtn"
+              class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+              aria-label="Tutup pratinjau"
+            >
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Printable Report Body -->
+        <div id="badakExecPrintArea" class="p-6 sm:p-8 overflow-y-auto custom-scroll bg-white text-slate-900 space-y-5"></div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeExecutiveSummaryModal();
+    });
+    modal.querySelector('#badakExecCloseBtn')?.addEventListener('click', closeExecutiveSummaryModal);
+    modal.querySelector('#badakExecPrintNowBtn')?.addEventListener('click', () => {
+      document.body.classList.remove('print-modal', 'print-user');
+      document.body.classList.add('print-exec');
+      window.print();
+      setTimeout(() => document.body.classList.remove('print-exec'), 600);
+    });
+
+    return modal;
+  }
+
+  function closeExecutiveSummaryModal() {
+    const modal = document.getElementById('badakExecModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  function openExecutiveSummaryModal() {
+    try {
+      const modal = ensureExecutiveModal();
+      const area = document.getElementById('badakExecPrintArea');
+      if (!modal || !area) return;
+
+      const list = (typeof state !== 'undefined' && state && Array.isArray(state.filteredEmployees))
+        ? state.filteredEmployees
+        : [];
+      const total = list.length;
+    let brmp = 0, ppl = 0, pns = 0, pppk = 0, pppkPw = 0;
+    let male = 0, female = 0;
+    let s2s3 = 0, s1d4 = 0, otherEdu = 0;
+    let retiring2Yr = 0;
+
+    list.forEach(emp => {
+      if (emp._isPpl) ppl++;
+      else brmp++;
+
+      const st = (emp.statusKepegawaian || '').toLowerCase();
+      if (st.includes('paruh')) pppkPw++;
+      else if (st.includes('pppk')) pppk++;
+      else if (st.includes('pns')) pns++;
+
+      const g = (emp.jenisKelamin || '').toLowerCase();
+      if (g.includes('laki')) male++;
+      else if (g.includes('perempuan') || g.includes('wanita')) female++;
+
+      const edu = (emp.pendidikanAkhir || '').toUpperCase().trim();
+      if (edu.startsWith('S3') || edu.startsWith('S2')) s2s3++;
+      else if (edu.startsWith('S1') || edu.startsWith('D4') || edu.startsWith('D3')) s1d4++;
+      else otherEdu++;
+
+      if (emp._yearsToRetire !== null && emp._yearsToRetire <= 2) retiring2Yr++;
+    });
+
+    const pctMale = total ? Math.round((male / total) * 100) : 0;
+    const pctFemale = total ? 100 - pctMale : 0;
+    const highEdu = s2s3 + s1d4;
+    const pctHighEdu = total ? Math.round((highEdu / total) * 100) : 0;
+
+    const activeSource = (typeof state !== 'undefined' && state && state.activeSourceFilter)
+      ? state.activeSourceFilter
+      : 'Semua Data (Pegawai BRMP + PPL)';
+    const simasnSourceText = document.getElementById('footerDataSource')?.textContent || 'Sumber Data: SIMASN Kementan RI';
+    const printTimestamp = new Date().toLocaleDateString('id-ID', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+
+    // Data sebaran wilayah untuk grafik & tabel ringkas
+    const regReport = computeRegionalDistribution(list);
+
+    // Bangun 4 grafik vektor SVG langsung (100% tampil & tajam untuk cetak PDF)
+    const { svgStatus, svgGolongan, svgPendidikan, svgWilayah } = buildExecutiveChartsSvg(list, regReport);
+
+    const regionRowsHtml = regReport.regionRanking.map(r => `
+      <tr class="border-b border-slate-200">
+        <td class="py-1.5 px-2.5 font-semibold text-slate-800">${esc(r.name)}</td>
+        <td class="py-1.5 px-2.5 text-right font-bold text-slate-900">${r.count}</td>
+        <td class="py-1.5 px-2.5 text-right text-slate-600">${r.pct}%</td>
+      </tr>
+    `).join('');
+
+    // Daftar pegawai mendekati pensiun (Top 8 terdekat)
+    const retiringList = list
+      .filter(e => e._retireDate !== null)
+      .sort((a, b) => a._retireDate.getTime() - b._retireDate.getTime())
+      .slice(0, 8);
+
+    const retiringRowsHtml = retiringList.length
+      ? retiringList.map((emp, i) => {
+          const retDate = typeof window.formatDateIndo === 'function'
+            ? window.formatDateIndo(emp._retireDate)
+            : (emp.rencanaPensiun || '-');
+          return `
+            <tr class="border-b border-slate-200">
+              <td class="py-1.5 px-2 text-center text-slate-500">${i + 1}</td>
+              <td class="py-1.5 px-2 font-bold text-slate-900">${esc(emp.nama)}</td>
+              <td class="py-1.5 px-2 font-mono text-[11px] text-slate-600">${esc(emp.nip || '-')}</td>
+              <td class="py-1.5 px-2 text-slate-700">${esc(emp.jabatan || '-')}</td>
+              <td class="py-1.5 px-2 text-center font-semibold">${esc(emp.golongan || '-')}</td>
+              <td class="py-1.5 px-2 text-right font-bold text-rose-700">${esc(retDate)}</td>
+            </tr>
+          `;
+        }).join('')
+      : '<tr><td colspan="6" class="py-3 text-center text-slate-400">Tidak ada data rencana pensiun.</td></tr>';
+
+    area.innerHTML = `
+      <!-- Kop Laporan Eksekutif -->
+      <div class="border-b-2 border-emerald-800 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <p class="text-[11px] font-bold uppercase tracking-widest text-emerald-700">Kementerian Pertanian Republik Indonesia</p>
+          <h1 class="font-display font-extrabold text-xl sm:text-2xl text-slate-900 mt-0.5">
+            RINGKASAN EKSEKUTIF DATA KEPEGAWAIAN (BADAK DAPEG)
+          </h1>
+          <p class="text-xs font-semibold text-slate-600">Balai Penerapan Modernisasi Pertanian (BRMP) Banten</p>
+        </div>
+        <div class="text-left sm:text-right text-[11px] text-slate-500 space-y-0.5 shrink-0">
+          <p><strong>Cakupan Data:</strong> ${esc(activeSource)}</p>
+          <p><strong>Dicetak:</strong> ${esc(printTimestamp)} WIB</p>
+          <p>${esc(simasnSourceText)}</p>
+        </div>
+      </div>
+
+      <!-- 4 Kotak Ringkasan Utama -->
+      <div class="exec-avoid-break grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="rounded-xl border border-slate-300 p-3 bg-emerald-50/40">
+          <p class="text-[10px] font-bold uppercase text-slate-500">Total Pegawai</p>
+          <p class="font-display font-extrabold text-2xl text-slate-900 mt-0.5">${total}</p>
+          <p class="text-[10px] text-slate-600 mt-1">BRMP: <strong>${brmp}</strong> • PPL: <strong>${ppl}</strong></p>
+          <p class="text-[10px] text-slate-500">PNS: ${pns} | PPPK: ${pppk}${pppkPw ? ` | PW: ${pppkPw}` : ''}</p>
+        </div>
+        <div class="rounded-xl border border-slate-300 p-3 bg-teal-50/40">
+          <p class="text-[10px] font-bold uppercase text-slate-500">Rasio Gender</p>
+          <p class="font-display font-extrabold text-xl text-slate-900 mt-0.5">${male} L / ${female} P</p>
+          <p class="text-[10px] text-teal-800 font-semibold mt-1">Laki-Laki: ${pctMale}%</p>
+          <p class="text-[10px] text-rose-700 font-semibold">Perempuan: ${pctFemale}%</p>
+        </div>
+        <div class="rounded-xl border border-slate-300 p-3 bg-sky-50/40">
+          <p class="text-[10px] font-bold uppercase text-slate-500">Pendidikan Tinggi</p>
+          <p class="font-display font-extrabold text-2xl text-slate-900 mt-0.5">${highEdu} <span class="text-xs font-bold text-sky-700">(${pctHighEdu}%)</span></p>
+          <p class="text-[10px] text-slate-600 mt-1">S2/S3: <strong>${s2s3}</strong> • D3–S1: <strong>${s1d4}</strong></p>
+          <p class="text-[10px] text-slate-500">SLTA/Lainnya: ${otherEdu}</p>
+        </div>
+        <div class="rounded-xl border border-slate-300 p-3 bg-rose-50/40">
+          <p class="text-[10px] font-bold uppercase text-rose-700">Pensiun &le; 2 Tahun</p>
+          <p class="font-display font-extrabold text-2xl text-rose-700 mt-0.5">${retiring2Yr} <span class="text-xs font-semibold">Pegawai</span></p>
+          <p class="text-[10px] text-slate-600 mt-1">Proyeksi Batas Usia Pensiun terdekat</p>
+        </div>
+      </div>
+
+      <!-- Visual Grafik Utama (2x2 Grid Vektor SVG) -->
+      <div class="exec-avoid-break grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="rounded-xl border border-slate-200 p-3.5 bg-white">
+          <p class="text-xs font-display font-bold text-slate-800 mb-2">1. Distribusi Status Kepegawaian</p>
+          <div class="w-full">${svgStatus}</div>
+        </div>
+        <div class="rounded-xl border border-slate-200 p-3.5 bg-white">
+          <p class="text-xs font-display font-bold text-slate-800 mb-2">2. Sebaran Golongan Pegawai</p>
+          <div class="w-full">${svgGolongan}</div>
+        </div>
+        <div class="rounded-xl border border-slate-200 p-3.5 bg-white">
+          <p class="text-xs font-display font-bold text-slate-800 mb-2">3. Sebaran Pendidikan Akhir</p>
+          <div class="w-full">${svgPendidikan}</div>
+        </div>
+        <div class="rounded-xl border border-slate-200 p-3.5 bg-white">
+          <p class="text-xs font-display font-bold text-slate-800 mb-2">4. Sebaran Wilayah Provinsi Banten</p>
+          <div class="w-full">${svgWilayah}</div>
+        </div>
+      </div>
+
+      <!-- Tabel Rekap Sebaran Wilayah & Proyeksi Pensiun Terdekat -->
+      <div class="exec-avoid-break grid grid-cols-1 md:grid-cols-12 gap-4">
+        <div class="md:col-span-4 rounded-xl border border-slate-200 p-3">
+          <h3 class="font-display font-bold text-xs uppercase tracking-wider text-slate-700 mb-2">Rekap Sebaran Kabupaten/Kota</h3>
+          <table class="w-full text-[11px] border-collapse">
+            <thead>
+              <tr class="bg-slate-100 border-b border-slate-300 text-slate-700">
+                <th class="py-1.5 px-2.5 text-left font-bold">Wilayah</th>
+                <th class="py-1.5 px-2.5 text-right font-bold">Jml</th>
+                <th class="py-1.5 px-2.5 text-right font-bold">%</th>
+              </tr>
+            </thead>
+            <tbody>${regionRowsHtml}</tbody>
+          </table>
+        </div>
+
+        <div class="md:col-span-8 rounded-xl border border-slate-200 p-3">
+          <h3 class="font-display font-bold text-xs uppercase tracking-wider text-slate-700 mb-2">Daftar Proyeksi Pensiun Terdekat</h3>
+          <table class="w-full text-[11px] border-collapse">
+            <thead>
+              <tr class="bg-slate-100 border-b border-slate-300 text-slate-700">
+                <th class="py-1.5 px-2 text-center font-bold w-8">#</th>
+                <th class="py-1.5 px-2 text-left font-bold">Nama Pegawai</th>
+                <th class="py-1.5 px-2 text-left font-bold">NIP</th>
+                <th class="py-1.5 px-2 text-left font-bold">Jabatan</th>
+                <th class="py-1.5 px-2 text-center font-bold">Gol</th>
+                <th class="py-1.5 px-2 text-right font-bold">Rencana Pensiun</th>
+              </tr>
+            </thead>
+            <tbody>${retiringRowsHtml}</tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Footer Pengesahan Dokumen -->
+      <div class="exec-avoid-break pt-3 border-t border-slate-200 flex items-end justify-between text-[11px] text-slate-500">
+        <div>
+          <p>Dokumen ini dihasilkan secara otomatis melalui portal <strong>BADAK Dapeg — BRMP Banten</strong>.</p>
+          <p>Data bersifat dinamis sesuai pembaruan terakhir basis data kepegawaian.</p>
+        </div>
+        <div class="text-right">
+          <p class="font-bold text-slate-800">Tim Sumber Daya Manusia Aparatur (SDMA)</p>
+          <p>BRMP Banten — Kementerian Pertanian RI</p>
+        </div>
+      </div>
+    `;
+
+      modal.classList.remove('hidden');
+      if (typeof window.safeCreateIcons === 'function') window.safeCreateIcons();
+    } catch (err) {
+      console.error('[BADAK Tahap 4] Gagal membuka Ringkasan Eksekutif:', err);
+      notify('Gagal membuka Ringkasan Eksekutif: ' + (err && err.message ? err.message : 'kesalahan tak terduga'), 'error');
+    }
+  }
+
+  // =========================================================================
+  // HOOKS KE FUNGSI UTAMA BADAK DAPEG (AMAN & NON-DESTRUKTIF)
+  // =========================================================================
+  if (typeof window.renderAnalytics === 'function' && !window.renderAnalytics.__badakTahap4Wrapped) {
+    const origRenderAnalytics = window.renderAnalytics;
+    const wrappedAnalytics = function () {
+      const res = origRenderAnalytics.apply(this, arguments);
+      try {
+        renderRegionalWidget();
+      } catch (err) {
+        console.error('[BADAK Tahap 4] Gagal memperbarui Sebaran Wilayah:', err);
+      }
+      return res;
+    };
+    wrappedAnalytics.__badakTahap4Wrapped = true;
+    window.renderAnalytics = wrappedAnalytics;
+  }
+
+  if (typeof window.applyFiltersAndRender === 'function' && !window.applyFiltersAndRender.__badakTahap4FilterWrapped) {
+    const origApplyFilters = window.applyFiltersAndRender;
+    const wrappedApplyFilters = function () {
+      const res = origApplyFilters.apply(this, arguments);
+      try {
+        syncCollapsibleFilterUI();
+      } catch (_) {}
+      return res;
+    };
+    wrappedApplyFilters.__badakTahap4FilterWrapped = true;
+    window.applyFiltersAndRender = wrappedApplyFilters;
+  }
+
+  if (typeof window.applyAuthView === 'function' && !window.applyAuthView.__badakTahap4AuthWrapped) {
+    const origApplyAuth = window.applyAuthView;
+    const wrappedApplyAuth = function () {
+      const res = origApplyAuth.apply(this, arguments);
+      try {
+        syncExecutiveButtonVisibility();
+      } catch (_) {}
+      return res;
+    };
+    wrappedApplyAuth.__badakTahap4AuthWrapped = true;
+    window.applyAuthView = wrappedApplyAuth;
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeExecutiveSummaryModal();
+  });
+
+  function bootTahap4() {
+    setupCollapsibleFilterBar();
+    injectExecutivePrintButton();
+    renderRegionalWidget();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootTahap4);
+  } else {
+    bootTahap4();
+  }
+})();
+</script>
 </body>
 </html>
